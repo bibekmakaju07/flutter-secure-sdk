@@ -1,0 +1,13 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - lib/src/bridge/banking_security_api.g.dart
+    - pigeons/**
+
+linter:
+  rules:
+    public_member_api_docs: true
+    prefer_const_constructors: true
+    unawaited_futures: true
+    avoid_print: true

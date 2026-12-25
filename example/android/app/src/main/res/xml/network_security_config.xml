@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Defense-in-depth Android Network Security Configuration.
+  - Cleartext HTTP is unconditionally disabled in all release and main builds.
+  - Only system certificate authorities are trusted (no user-installed CAs, no debug overrides).
+  - Authoritative SPKI pinning for banking Dio traffic is enforced directly on the
+    native OkHttp CertificatePinner owned by flutter_banking_security.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

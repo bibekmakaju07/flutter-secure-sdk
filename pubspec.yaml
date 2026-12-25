@@ -1,0 +1,32 @@
+name: flutter_banking_security
+description: >-
+  Android banking security plugin providing Google Play Integrity Standard
+  tokens, Android Keystore hardware-backed EC P-256 proofs, advisory device
+  risk signals, and a native OkHttp SPKI-pinned Dio adapter.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: ^3.12.2
+  flutter: '>=3.24.0'
+
+dependencies:
+  crypto: ^3.0.6
+  dio: ^5.9.0
+  flutter:
+    sdk: flutter
+  meta: ^1.16.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: ^31.0.0
+  pointycastle: ^4.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.banking.security.flutter_banking_security
+        pluginClass: FlutterBankingSecurityPlugin
