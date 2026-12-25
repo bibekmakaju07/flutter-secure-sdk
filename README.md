@@ -1,9 +1,9 @@
 # `flutter_banking_security`
 
-Reusable Android banking security plugin (`minSdk = 27`, Android 8.1+, native Kotlin, Dart null safety, Pigeon bridge, Dio) designed to remediate:
+Reusable Android banking security plugin (`minSdk = 27`, Android 8.1+, native Kotlin, Dart null safety, Pigeon bridge, Dio) providing:
 
-- **PT-001 — Bypassable root and emulator detection**: shifts trust from local booleans to server-verified cryptographic evidence binding Google Play Integrity Standard tokens and hardware-backed Android Keystore EC P-256 keys (`FBS_PROOF_V1`).
-- **PT-002 — Insufficient TLS pinning enforcement**: installs a dedicated Dio `HttpClientAdapter` backed directly by a native Android `OkHttpClient` with `CertificatePinner` so standard TLS chain/hostname validation and SHA-256 SPKI pins run on the actual connection carrying the request before the first protected header or body byte is sent.
+- **Server-verified device and action proofs**: shifts trust from local root/emulator booleans to server-verified cryptographic evidence binding Google Play Integrity Standard tokens and hardware-backed Android Keystore EC P-256 keys (`FBS_PROOF_V1`).
+- **Native TLS SPKI pinning enforcement**: installs a dedicated Dio `HttpClientAdapter` backed directly by a native Android `OkHttpClient` with `CertificatePinner` so standard TLS chain/hostname validation and SHA-256 SPKI pins run on the actual connection carrying the request before the first protected header or body byte is sent.
 
 > **Platform scope**: Android 8.1+ (API 27+) only. Calling plugin methods on iOS, web, or desktop throws a typed `BankingSecurityException` with `BankingSecurityErrorCode.unsupportedPlatform`.
 
@@ -188,5 +188,5 @@ openssl x509 -in server_leaf.pem -pubkey -noout \
 
 - [Backend Integration Contract & Canonical Test Vectors](docs/BACKEND_CONTRACT.md)
 - [Migration Guide (from `IOHttpClientAdapter` / `http_security_pinning`)](docs/MIGRATION_GUIDE.md)
-- [Implementation & Verification Report (PT-001 / PT-002)](docs/IMPLEMENTATION_REPORT.md)
+- [Implementation & Verification Report](docs/IMPLEMENTATION_REPORT.md)
 # flutter-secure-sdk
