@@ -17,12 +17,14 @@ import kotlinx.coroutines.launch
  */
 class FlutterBankingSecurityPlugin : FlutterPlugin, ActivityAware {
 
+    private var controls: DeviceControls? = null
     private val activityHolder = PluginActivityHolder()
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var controller: BankingSecurityController? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val appContext = binding.applicationContext
+        controls = DeviceControls(appContext, binding.binaryMessenger, activityHolder)
         val httpClientManager = PinnedHttpClientManager()
         val playIntegrityService = PlayIntegrityService(
             gateway = GooglePlayIntegrityGateway(appContext),
@@ -46,6 +48,8 @@ class FlutterBankingSecurityPlugin : FlutterPlugin, ActivityAware {
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        controls?.close()
+        controls = null
         BankingSecurityHostApi.setUp(binding.binaryMessenger, null)
         activityHolder.detach()
         val current = controller
