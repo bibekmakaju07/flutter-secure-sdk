@@ -533,6 +533,21 @@ void main() {
           ]);
       // 2 calls for same sessionId coalesced into 1; 1 call for distinct sessionId ran separately = 2 total!
       expect(bridge.refreshCalls, 2);
+      final changed = SessionRefreshRequest(
+        operationId: 'different-operation',
+        accountBindingId: refReqSameA.accountBindingId,
+        sessionId: refReqSameA.sessionId,
+        keyReference: refReqSameA.keyReference,
+        challenge: 'another-server-issued-challenge',
+        expiresAtUtc: refReqSameA.expiresAtUtc,
+        intendedAction: refReqSameA.intendedAction,
+      );
+      final independent = await Future.wait([
+        security.createSessionRefreshProof(refReqSameA),
+        security.createSessionRefreshProof(changed),
+      ]);
+      expect(independent.last.operationId, changed.operationId);
+      expect(bridge.refreshCalls, 4);
       expect(results[0].operationId, results[1].operationId);
       expect(results[2].sessionId, 'sess_other_distinct');
       bridge.artificialDelay = Duration.zero;

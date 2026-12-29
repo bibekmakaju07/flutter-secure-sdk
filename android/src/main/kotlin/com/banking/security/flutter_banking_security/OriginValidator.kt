@@ -67,7 +67,11 @@ object OriginValidator {
         val seenOrigins = HashSet<String>()
         for (hostPolicy in config.hosts) {
             validateHostPolicy(hostPolicy, requireProductionRules = isProd)
-            val originKey = "${hostPolicy.host}:${hostPolicy.port}"
+            val originKey = hostPolicy.host
+            if (config.hosts.any { parent ->
+                    parent.allowSubdomains && originKey.endsWith(".${parent.host}") &&
+                        originKey.count { it == '.' } == parent.host.count { it == '.' } + 1
+                }) invalidConfig("Overlapping hostname pin policies.")
             if (!seenOrigins.add(originKey)) {
                 invalidConfig("Duplicate pinning policy configured for $originKey.")
             }
@@ -135,7 +139,8 @@ object OriginValidator {
         val matched = allowedHosts.any { candidate ->
             candidate.port.toInt() == port && (
                 candidate.host == host ||
-                    (candidate.allowSubdomains && host.endsWith(".${candidate.host}"))
+                    (candidate.allowSubdomains && host.endsWith(".${candidate.host}") &&
+                        host.count { it == '.' } == candidate.host.count { it == '.' } + 1)
                 )
         }
         if (!matched) {

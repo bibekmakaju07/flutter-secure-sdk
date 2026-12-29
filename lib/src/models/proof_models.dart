@@ -333,7 +333,7 @@ final class SessionRefreshRequest {
   final String accountBindingId;
 
   /// Opaque identifier of the active session being renewed. Concurrent refresh
-  /// proof calls are coalesced per [sessionId] only.
+  /// proof calls are coalesced only for identical proof inputs.
   final String sessionId;
 
   /// Enrolled device key reference bound to this session.

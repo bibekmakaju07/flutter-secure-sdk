@@ -104,10 +104,17 @@ abstract final class BankingSecurityValidator {
     final seenOrigins = <String>{};
     for (final hostPolicy in config.pinning.hosts) {
       validateHostPolicy(hostPolicy, requireProductionRules: isProd);
-      final originKey = '${hostPolicy.host.toLowerCase()}:${hostPolicy.port}';
+      final originKey = hostPolicy.host;
+      for (final parent in config.pinning.hosts) {
+        if (parent.allowSubdomains &&
+            originKey.endsWith('.${parent.host}') &&
+            originKey.split('.').length == parent.host.split('.').length + 1) {
+          _invalidConfig('Overlapping hostname pin policies.');
+        }
+      }
       if (!seenOrigins.add(originKey)) {
         _invalidConfig(
-          'Duplicate host policy configured for origin $originKey.',
+          'Only one pin policy is permitted per hostname $originKey.',
         );
       }
     }
@@ -270,7 +277,8 @@ abstract final class BankingSecurityValidator {
         return candidate;
       }
       if (candidate.allowSubdomains &&
-          normalizedHost.endsWith('.${candidate.host}')) {
+          normalizedHost.endsWith('.${candidate.host}') &&
+          normalizedHost.split('.').length == candidate.host.split('.').length + 1) {
         return candidate;
       }
     }

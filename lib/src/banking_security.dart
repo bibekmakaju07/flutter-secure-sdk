@@ -95,8 +95,8 @@ final class BankingSecurity {
   bool _closed = false;
   Future<void>? _nativeClientConfigureFuture;
   Future<void>? _inFlightPrepareIntegrity;
-  final Map<String, Future<SessionRefreshProof>> _inFlightSessionRefreshes =
-      <String, Future<SessionRefreshProof>>{};
+  final _inFlightSessionRefreshes =
+      <(String, String, String, String, String, int, String), Future<SessionRefreshProof>>{};
   final List<BankingPinnedDioAdapter> _createdAdapters =
       <BankingPinnedDioAdapter>[];
 
@@ -372,11 +372,11 @@ final class BankingSecurity {
   }
 
   /// Creates a one-time proof bound to renewal of an active protected banking
-  /// session, coalescing concurrent calls for the same session only.
+  /// session, coalescing concurrent calls for the same refresh operation only.
   ///
   /// When to call: in the banking session-refresh coordinator immediately
   /// before calling the bank's token-renewal endpoint after receiving a fresh
-  /// refresh challenge. Concurrent calls with the same `request.sessionId`
+  /// refresh challenge. Concurrent calls with the same complete challenge and session
   /// share the in-flight renewal proof; different sessions execute
   /// independently.
   ///
@@ -425,7 +425,12 @@ final class BankingSecurity {
       );
     }
 
-    final existing = _inFlightSessionRefreshes[request.sessionId];
+    final identity = (
+      request.sessionId, request.operationId, request.accountBindingId,
+      request.keyReference, request.challenge,
+      request.expiresAtUtc.millisecondsSinceEpoch, request.intendedAction,
+    );
+    final existing = _inFlightSessionRefreshes[identity];
     if (existing != null) {
       return existing;
     }
@@ -437,10 +442,10 @@ final class BankingSecurity {
           request: request,
         )
         .whenComplete(() {
-          _inFlightSessionRefreshes.remove(request.sessionId);
+          _inFlightSessionRefreshes.remove(identity);
         });
 
-    _inFlightSessionRefreshes[request.sessionId] = future;
+    _inFlightSessionRefreshes[identity] = future;
     return future;
   }
 
