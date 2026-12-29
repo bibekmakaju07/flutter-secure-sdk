@@ -30,3 +30,5 @@ flutter:
       android:
         package: com.banking.security.flutter_banking_security
         pluginClass: FlutterBankingSecurityPlugin
+      ios:
+        pluginClass: FlutterBankingSecurityPlugin

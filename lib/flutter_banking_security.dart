@@ -44,3 +44,4 @@ export 'src/protocol/canonical_proof_encoder.dart' show CanonicalProofEncoder;
 
 export 'src/enrolled_keys.dart';
 export 'src/device_controls.dart';
+export 'src/apple_security.dart';
