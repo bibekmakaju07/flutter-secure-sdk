@@ -1,7 +1,7 @@
 name: SDK checks
 on: [push, pull_request]
 concurrency:
-  group: checks-${{ github.ref }}
+  group: native-checks-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -31,6 +31,9 @@ jobs:
       - run: flutter analyze --no-fatal-infos
         if: runner.os == 'Linux'
       - run: flutter pub get
+        working-directory: example
+      - if: runner.os == 'Linux'
+        run: flutter test
         working-directory: example
       - if: runner.os == 'Linux'
         run: |

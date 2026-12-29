@@ -30,6 +30,9 @@ final class BankingPinnedDioAdapter implements HttpClientAdapter {
   final bool Function() _isOwnerClosed;
 
   bool _closed = false;
+
+  /// Whether this adapter has been retired.
+  bool get isClosed => _closed && _inFlightRequestIds.isEmpty;
   int _requestCounter = 0;
   final Set<String> _inFlightRequestIds = <String>{};
 

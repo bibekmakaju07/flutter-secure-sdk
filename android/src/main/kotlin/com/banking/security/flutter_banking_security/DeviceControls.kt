@@ -42,6 +42,8 @@ internal class DeviceControls(
                         "risk" -> result.success(mapOf(
                             "deviceSecure" to context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure,
                             "patch" to Build.VERSION.SECURITY_PATCH,
+                            "accessibilityEnabled" to context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isEnabled,
+                            "canDrawOverlays" to Settings.canDrawOverlays(context),
                             "adb" to (Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, -1)),
                             "developer" to Settings.Global.getInt(context.contentResolver, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, -1)
                         ))

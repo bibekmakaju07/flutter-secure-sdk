@@ -166,6 +166,7 @@ final class BankingSecurity {
       ensureNativeConfigured: _ensureNativeClientConfigured,
       isOwnerClosed: () => _closed,
     );
+    _createdAdapters.removeWhere((item) => item.isClosed);
     _createdAdapters.add(adapter);
     return adapter;
   }

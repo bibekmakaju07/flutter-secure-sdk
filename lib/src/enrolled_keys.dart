@@ -88,6 +88,41 @@ final class EnrolledKeys {
     }
   }
 
+  /// Restore references from an authenticated bank status response after
+  /// a restart or ambiguous submission. Server verification is mandatory.
+  static EnrolledKeys restore(BankingSecurity sdk, String account,
+      String identity, String approval) {
+    final valid = RegExp(r'^key_v1_[0-9a-f]{32} key for background session proofs.
+  Future<SessionRefreshProof> refresh(SessionRefreshRequest request) {
+    if (request.accountBindingId != account || request.keyReference != identity) {
+      throw ArgumentError('Wrong session binding');
+    }
+    return _sdk.createSessionRefreshProof(request);
+  }
+
+  /// Only use the biometric key for a foreground payment.
+  Future<TransactionProof> approve(TransactionProofRequest request) async {
+    if (request.accountBindingId != account || request.keyReference != approval ||
+        request.biometricPrompt == null) {
+      throw ArgumentError('Wrong approval binding');
+    }
+    final proof = await _sdk.createTransactionProof(request);
+    if (!proof.usedBiometricCryptoObject || proof.keyReference != approval ||
+        proof.operationId != request.operationId ||
+        !request.expiresAtUtc.isAfter(DateTime.now())) {
+      throw StateError('Invalid or expired approval');
+    }
+    return proof;
+  }
+}
+);
+    if (account.trim().isEmpty || !valid.hasMatch(identity) ||
+        !valid.hasMatch(approval) || identity == approval) {
+      throw ArgumentError('Invalid bank key binding');
+    }
+    return EnrolledKeys._(sdk, account, identity, approval);
+  }
+
   /// Only use the identity key for background session proofs.
   Future<SessionRefreshProof> refresh(SessionRefreshRequest request) {
     if (request.accountBindingId != account || request.keyReference != identity) {

@@ -81,3 +81,48 @@ export async function authorize(bank, operation, proof) {
   requireValid(await bank.consume(op, counter) === true);
   return true;
 }
+
+// The trusted store issues both challenges in one enrollment batch after
+// step-up. It must authenticate the caller before loading this batch.
+export async function enrollPair(bank, batch, proofs) {
+  const {identity, approval} = batch;
+  requireValid(batch.account && batch.environment && batch.id &&
+    identity.id && approval.id && identity.id !== approval.id &&
+    identity.challenge && approval.challenge && identity.challenge !== approval.challenge &&
+    Buffer.isBuffer(identity.nonce) && Buffer.isBuffer(approval.nonce) &&
+    !identity.nonce.equals(approval.nonce) &&
+    proofs.identity.keyReference !== proofs.approval.keyReference);
+  const verified = {};
+  for (const role of ['identity', 'approval']) {
+    const op = batch[role];
+    const p = proofs[role];
+    const reference = p.keyReference;
+    requireValid(typeof reference === 'string' && /^key_v1_[a-f0-9]{32}$/.test(reference) &&
+      p.operationId === op.id && op.expiry > Date.now() &&
+      op.nonce.length >= 16 && op.nonce.length <= 64 &&
+      Array.isArray(p.certificateChainBase64) &&
+      p.certificateChainBase64.length > 0 && p.certificateChainBase64.length <= 12 &&
+      p.certificateChainBase64.every(c => typeof c === 'string' && c.length <= 32768));
+    // This adapter validates the entire chain, roots, revocation, application,
+    // boot state and hardware-enforced key properties against the bank policy.
+    const attested = await bank.verifyAndroidChain(p.certificateChainBase64, op.nonce, role);
+    requireValid(attested.valid === true && attested.role === role &&
+      ['TEE', 'StrongBox'].includes(attested.hardware));
+    const bytes = await bank.canonicalRegistration(batch, role, reference);
+    requireValid(Buffer.isBuffer(bytes) && bytes.length > 0);
+    signature(attested.publicKey, bytes, p.signatureBase64);
+    const policy = bank.androidPolicy;
+    const verdict = await decodePlay(policy.packageName, p.playIntegrityToken,
+      await bank.playAccessToken());
+    checkPlay(verdict, createHash('sha256').update(bytes).digest('base64url'), policy, Date.now());
+    verified[role] = {publicKey:attested.publicKey, reference, role};
+  }
+  requireValid(!verified.identity.publicKey.equals(verified.approval.publicKey) &&
+    identity.expiry > Date.now() && approval.expiry > Date.now());
+  // The implementation must atomically consume both challenges, revoke
+  // superseded bindings and activate both new keys or roll everything back.
+  requireValid(await bank.activatePair(batch, verified) === true);
+  return {active:true,accountBindingId:batch.account,identityOperation:identity.id,
+    approvalOperation:approval.id,identity:verified.identity.reference,
+    approval:verified.approval.reference};
+}

@@ -51,3 +51,42 @@ test('Play decode and verdict policy with mocked external service',async t=>{
     target[field]=old;
   }
 });
+
+test('paired activation requires two verified, distinct keys and one commit',async t=>{
+  const {enrollPair}=await import('./authorize.mjs');
+  const batch={id:'pair',account:'a',environment:'staging'};
+  const proofs={}, keys={}, bytes={};
+  const pkg='org.bank.app';
+  for (const [i,role] of ['identity','approval'].entries()) {
+    batch[role]={id:role,challenge:role,expiry:Date.now()+60000,nonce:Buffer.alloc(32,i)};
+    keys[role]=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+    bytes[role]=Buffer.from('canonical-'+role);
+    proofs[role]={operationId:role,keyReference:'key_v1_'+String(i).repeat(32),
+      certificateChainBase64:['fixture'],playIntegrityToken:role,
+      signatureBase64:sign('sha256',bytes[role],keys[role].privateKey).toString('base64')};
+  }
+  let commits=0;
+  const service={
+    verifyAndroidChain:async (_,nonce,role)=>({valid:nonce.equals(batch[role].nonce),
+      publicKey:keys[role].publicKey,hardware:'TEE',role}),
+    canonicalRegistration:async(_,role)=>bytes[role],
+    activatePair:async()=>++commits===1,playAccessToken:async()=>'fixture',
+    androidPolicy:{packageName:pkg,versions:['42'],certificates:['cert']}
+  };
+  t.mock.method(globalThis,'fetch',async(_,req)=>{
+    const role=JSON.parse(req.body).integrity_token;
+    return Response.json({tokenPayloadExternal:{
+      requestDetails:{requestPackageName:pkg,timestampMillis:Date.now(),
+        requestHash:createHash('sha256').update(bytes[role]).digest('base64url')},
+      appIntegrity:{packageName:pkg,versionCode:'42',certificateSha256Digest:['cert'],
+        appRecognitionVerdict:'PLAY_RECOGNIZED'},
+      accountDetails:{appLicensingVerdict:'LICENSED'},
+      deviceIntegrity:{deviceRecognitionVerdict:['MEETS_DEVICE_INTEGRITY']}
+    }});
+  });
+  await assert.rejects(enrollPair(service,batch,{...proofs,approval:proofs.identity}));
+  await assert.rejects(enrollPair({...service,verifyAndroidChain:async()=>({valid:false})},batch,proofs));
+  assert.equal(commits,0);
+  assert.equal((await enrollPair(service,batch,proofs)).approval,proofs.approval.keyReference);
+  await assert.rejects(enrollPair(service,batch,proofs));
+});
