@@ -39,10 +39,7 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // Signing with debug keys solely so local example release verification builds
-            // can run without committing a bank upload keystore. Production apps MUST
-            // configure Play App Signing and a secured release keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            // Leave release artifacts unsigned until a host supplies release credentials.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

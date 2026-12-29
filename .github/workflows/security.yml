@@ -1,5 +1,8 @@
 name: SDK checks
 on: [push, pull_request]
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -17,6 +20,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.4'
       - run: flutter pub get
       - run: flutter test
       - run: flutter analyze --no-fatal-infos
@@ -34,4 +38,8 @@ jobs:
           sdk="$PWD"
           cd "$RUNNER_TEMP/sdk_runner"
           flutter pub add "flutter_banking_security:{path: '$sdk'}"
+          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = (12|13).0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g' ios/Runner.xcodeproj/project.pbxproj
+          if [ -f ios/Podfile ]; then
+            sed -i '' -E "s/^#? *platform :ios,.*/platform :ios, '14.0'/" ios/Podfile
+          fi
           flutter build ios --simulator --debug
