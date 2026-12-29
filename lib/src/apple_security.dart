@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
@@ -88,10 +90,10 @@ final class ApplePinnedAdapter implements HttpClientAdapter {
     );
     final id = List.generate(4, (_) => Random.secure().nextInt(1 << 30)).join('-');
     var cancelled = false;
-    cancelFuture?.then((_) {
+    unawaited(cancelFuture?.then((_) {
       cancelled = true;
-      if (_active.contains(id)) _cancel(id);
-    });
+      if (_active.contains(id)) unawaited(_cancel(id));
+    }));
     void check() {
       if (_closed || cancelled) {
         throw DioException(requestOptions: options, type: DioExceptionType.cancel);
@@ -144,7 +146,7 @@ final class ApplePinnedAdapter implements HttpClientAdapter {
   void close({bool force = false}) {
     _closed = true;
     for (final id in _active) {
-      _cancel(id);
+      unawaited(_cancel(id));
     }
   }
 }
