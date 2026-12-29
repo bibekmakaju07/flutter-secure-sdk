@@ -42,14 +42,23 @@ jobs:
           cd android
           bash gradlew :flutter_banking_security:testDebugUnitTest
         working-directory: example
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-lab-android-debug
+          path: example/build/app/outputs/flutter-apk/app-staging-debug.apk
+          if-no-files-found: error
+          retention-days: 7
       - if: runner.os == 'macOS'
+        working-directory: example
         run: |
-          flutter create --platforms ios --project-name sdk_runner "$RUNNER_TEMP/sdk_runner"
-          sdk="$PWD"
-          cd "$RUNNER_TEMP/sdk_runner"
-          flutter pub add "flutter_banking_security:{path: '$sdk'}"
-          sed -i '' -E 's/IPHONEOS_DEPLOYMENT_TARGET = (12|13).0;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g' ios/Runner.xcodeproj/project.pbxproj
-          if [ -f ios/Podfile ]; then
-            sed -i '' -E "s/^#? *platform :ios,.*/platform :ios, '14.0'/" ios/Podfile
-          fi
-          flutter build ios --simulator --debug
+          bash tool/prepare_ios.sh
+          flutter build ios --simulator --debug --target lib/manual.dart
+          ditto -c -k --keepParent build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/SecurityLab.zip"
+      - if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-lab-ios-simulator
+          path: ${{ runner.temp }}/SecurityLab.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_banking_security/flutter_banking_security.dart';
 
 import 'config/flavor_config.dart';
+import 'manual.dart' show ManualChecks;
+import 'package:flutter/foundation.dart' show kDebugMode;
 
 void main() {
   runApp(const BankingSecurityExampleApp());
@@ -82,8 +84,10 @@ class _BankingSecurityDemoScreenState extends State<BankingSecurityDemoScreen> {
       );
       try {
         dio.httpClientAdapter = security.createPinnedDioAdapter();
-      } on BankingSecurityException catch (e) {
-        _log('Adapter install note (${e.code.name}): ${e.message}');
+      } on BankingSecurityException {
+        dio.close(force: true);
+        unawaited(security.close());
+        rethrow;
       }
       _security = security;
       _bankingDio = dio;
@@ -320,6 +324,16 @@ class _BankingSecurityDemoScreenState extends State<BankingSecurityDemoScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Banking Security SDK Demo'),
+          actions: [
+            if (kDebugMode && _flavorConfig.allowLocalMockBank)
+              IconButton(
+                tooltip: 'Security lab',
+                icon: const Icon(Icons.science_outlined),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ManualChecks()),
+                ),
+              ),
+          ],
           bottom: const TabBar(
             tabs: <Widget>[
               Tab(text: 'Workflows'),
