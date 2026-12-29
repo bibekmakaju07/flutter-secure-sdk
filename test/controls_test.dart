@@ -70,4 +70,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('private')), findsOneWidget);
   });
+
+  test('Apple enrollment matches Node framing and signs the attested bytes', () async {
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      if (call.method == 'createApproval') return Uint8List.fromList(List.filled(65, 4));
+      if (call.method == 'attestKey') return 'attest-key';
+      expect(CanonicalProofEncoder.computeRequestHash(call.arguments['value'] as Uint8List),
+          'KR8BJVNaw_qEN_DaD4iPk6QeltwBoSdtS8oWw76D5QQ');
+      return Uint8List.fromList([1,2,3]);
+    });
+    final proof = await AppleSecurity(BankingSecurityEnvironment.staging, 'user', 'gen')
+        .prepareEnrollment(operationId: 'one', challenge: 'nonce',
+            expiry: DateTime.utc(2100), intendedAction: 'POST /pair');
+    expect(methods, ['createApproval','attestKey','approve','attest']);
+    expect(proof['attestation'], 'AQID');
+  });
+
+  test('cancelled enrollment cleans only the newly staged approval key', () async {
+    final methods = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      methods.add(call.method);
+      if (call.method == 'createApproval') return Uint8List.fromList(List.filled(65, 4));
+      if (call.method == 'attestKey') return 'test';
+      if (call.method == 'approve') throw PlatformException(code: 'cancelled');
+      return null;
+    });
+    await expectLater(AppleSecurity(BankingSecurityEnvironment.staging, 'user', 'gen')
+        .prepareEnrollment(operationId: 'one', challenge: 'nonce',
+            expiry: DateTime.utc(2100), intendedAction: 'POST /pair'),
+        throwsA(isA<PlatformException>()));
+    expect(methods, ['createApproval','attestKey','approve','removeApproval']);
+  });
 }

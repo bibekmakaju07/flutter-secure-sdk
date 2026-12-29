@@ -34,8 +34,8 @@ On a physical iPhone open ios/Runner.xcworkspace. Set your signing team, registe
 | Protect this window | Android restricts screenshots. On iOS check the app switcher or begin screen recording and expect masking. End recording to restore the panel. Run this last if recording evidence. |
 | Prepare Play Integrity | With a linked Cloud project and Play test install, expect provider ready. This is not a verdict. |
 | Create identity or biometric proof | The lab generates a local proof and removes its disposable key. Try cancelling the biometric prompt too. |
-| Request App Attest | A signed physical phone receives evidence from Apple. Limit repeats because key creation consumes quota. |
-| Sign with biometrics | Approve or cancel. A successful attempt returns a signature and assertion. Reset Apple lab records after an interrupted run if needed. |
+| Request App Attest | Approve biometric enrollment on a signed physical phone. The local test binds the approval public key to Apple evidence. Limit repeats because key creation consumes quota. |
+| Sign with biometrics | Approve or cancel. A successful attempt signs a synthetic NPR 100 payment and obtains an assertion. No transfer is submitted. Reset Apple lab records after an interrupted run if needed. |
 | Check pinned connection | An approved host returns a successful HTTP status for GET /health. No banking token is sent. |
 | Reject conflicting host | An origin policy rejection is expected before the network call. A timeout is not counted as a pass. |
 

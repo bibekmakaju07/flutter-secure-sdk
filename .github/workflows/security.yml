@@ -20,7 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test server/authorize.test.mjs
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: server
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

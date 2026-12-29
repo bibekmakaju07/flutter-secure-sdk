@@ -1,3 +1,4 @@
+import {checkAppleAssertion} from './apple.mjs';
 // Node 22+. Run exclusively in a trusted server. All policy and operation
 // values come from bank state. Never pass a client's operation as bank state.
 import { createHash, verify } from 'node:crypto';
@@ -70,7 +71,9 @@ export async function authorize(bank, operation, proof) {
     if (role === 'approval') signature(key.publicKey, bytes, proof.signatureBase64);
     // Adapter must verify Apple's assertion signature, app identity and digest
     // against the registered App Attest key. Never accept a client counter.
-    const checked = await bank.verifyAppleAssertion(key.attestKey, digest, proof.assertion);
+    const checked = bank.applePolicy
+      ? checkAppleAssertion(bank.applePolicy, key, bytes, proof.assertion)
+      : await bank.verifyAppleAssertion(key.attestKey, digest, proof.assertion);
     requireValid(checked.valid === true && Number.isSafeInteger(checked.counter) &&
       Number.isSafeInteger(key.counter) && checked.counter > key.counter);
     counter = checked.counter;

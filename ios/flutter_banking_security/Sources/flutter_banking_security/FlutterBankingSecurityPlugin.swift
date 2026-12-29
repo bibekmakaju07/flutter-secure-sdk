@@ -43,6 +43,7 @@ public final class FlutterBankingSecurityPlugin: NSObject, FlutterPlugin {
     private weak var window: UIWindow?
     private var requests = [String: BankRequest]()
     private var inactive = false
+    private var approvalInProgress = false
 
     public static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = FlutterBankingSecurityPlugin()
@@ -68,6 +69,10 @@ public final class FlutterBankingSecurityPlugin: NSObject, FlutterPlugin {
         let bytes = (args["value"] as? FlutterStandardTypedData)?.data
         let failure = FlutterError(code: "controls_failed", message: "Native security operation failed", details: nil)
         let service = DCAppAttestService.shared
+        if ["attestKey", "attest", "assert"].contains(call.method) && !service.isSupported {
+            result(FlutterError(code: "attest_unavailable", message: "App Attest requires a supported device.", details: nil))
+            return
+        }
         switch call.method {
         case "protect":
             guard let w = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
@@ -119,6 +124,18 @@ public final class FlutterBankingSecurityPlugin: NSObject, FlutterPlugin {
         case "read", "write", "delete", "createApproval", "approve", "removeApproval":
             guard id.count == 64, id.allSatisfy({ $0.isHexDigit }) else { result(failure); return }
             let key = "approval." + id
+            let approving = call.method == "approve"
+            if approving {
+                guard UIApplication.shared.applicationState == .active, !approvalInProgress else {
+                    result(FlutterError(code: "approval_unavailable", message: "A foreground approval is required.", details: nil))
+                    return
+                }
+                approvalInProgress = true
+            }
+            let complete: FlutterResult = { [weak self] value in
+                if approving { self?.approvalInProgress = false }
+                result(value)
+            }
             work.async {
                 do {
                     var output: Data?
@@ -147,8 +164,8 @@ public final class FlutterBankingSecurityPlugin: NSObject, FlutterPlugin {
                         output = try signing.signature(for: data).derRepresentation
                     }
                     let response = output.map { FlutterStandardTypedData(bytes: $0) }
-                    DispatchQueue.main.async { result(response) }
-                } catch { DispatchQueue.main.async { result(failure) } }
+                    DispatchQueue.main.async { complete(response) }
+                } catch { DispatchQueue.main.async { complete(failure) } }
             }
         default: result(FlutterMethodNotImplemented)
         }

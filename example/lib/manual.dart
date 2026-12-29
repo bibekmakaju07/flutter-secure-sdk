@@ -202,9 +202,13 @@ class _Checks extends State<ManualChecks> {
     if ((await _store.read('attest-id')) != null) {
       return 'Demo attestation already stored. No new Apple key requested.';
     }
-    final key = await _apple.createAttestKey();
-    final evidence = await _apple.attest(key, _random());
-    if (evidence.isEmpty) throw StateError('No evidence');
+    final enrollment = await _apple.prepareEnrollment(
+      operationId: base64UrlEncode(_random()),
+      challenge: base64UrlEncode(_random()),
+      expiry: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+      intendedAction: 'POST /lab/apple/enroll',
+    );
+    final key = enrollment['attestKeyId']!;
     await _store.write('attest-id', Uint8List.fromList(utf8.encode(key)));
     return 'Attestation received. No bank verification performed.';
   }
@@ -212,15 +216,22 @@ class _Checks extends State<ManualChecks> {
   Future<String> _appleApproval() async {
     final record = await _store.read('attest-id');
     if (record == null) throw StateError('Attest first');
-    await _apple.createApprovalKey();
-    try {
-      final proof = await _apple.approve(utf8.decode(record), _random(),
-          DateTime.now().toUtc().add(const Duration(minutes: 2)));
-      if (proof.signature.isEmpty || proof.assertion.isEmpty) throw StateError('No evidence');
-      return 'Signature and assertion received. Temporary approval key removed.';
-    } finally {
-      await _apple.deleteRevokedApprovalKey();
+    final proof = await _apple.transaction(utf8.decode(record), TransactionProofRequest(
+      operationId: base64UrlEncode(_random()), accountBindingId: 'manual-a',
+      keyReference: 'demo-v1', challenge: base64UrlEncode(_random()),
+      expiresAtUtc: DateTime.now().toUtc().add(const Duration(minutes: 2)),
+      intendedAction: 'POST /lab/payment',
+      transaction: TransactionDetails(
+        sourceAccountRef: 'demo-source', destinationAccountRef: 'demo-recipient',
+        payeeDisplayName: 'Test recipient', amountMinorUnits: 10000,
+        currencyCode: 'NPR', feeMinorUnits: 0,
+        idempotencyKey: base64UrlEncode(_random()),
+      ),
+    ));
+    if (proof['signatureBase64']!.isEmpty || proof['assertion']!.isEmpty) {
+      throw StateError('Missing evidence');
     }
+    return 'Signed NPR 100.00 test payment. No request sent.';
   }
 
   @override
@@ -264,8 +275,8 @@ class _Checks extends State<ManualChecks> {
             _item('Create biometric proof', 'Try both approval and cancellation.', () => _androidKey(true), ready: _project > 0),
           ] else if (Platform.isIOS) ...[
             _section('Physical iPhone'),
-            _item('1. Request App Attest', 'Requires signed app with App Attest enabled. Uses a local test challenge.', _attest),
-            _item('2. Sign with biometrics', 'Requires Face ID or Touch ID and a successful first step.', _appleApproval),
+            _item('1. Request App Attest', 'Create a biometric key and attest a local challenge. Signed iPhone build required.', _attest),
+            _item('2. Sign with biometrics', 'NPR 100.00 to Test recipient • No fee. Local demo only.', _appleApproval),
             _item('Reset Apple lab records', 'Remove only this demo’s key references. Re-enrollment consumes quota.', () async {
               await _apple.deleteRevokedApprovalKey();
               await _store.delete('attest-id');

@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 
 import 'models/banking_security_config.dart';
 import 'validation/config_validator.dart';
+import 'protocol/canonical_proof_encoder.dart';
+import 'models/proof_models.dart';
 
 const _native = MethodChannel('banking/controls/v1');
 
@@ -16,15 +18,134 @@ const _native = MethodChannel('banking/controls/v1');
 final class AppleSecurity {
   /// Use a fresh, bank-issued generation reference for each rotation.
   AppleSecurity(BankingSecurityEnvironment environment, String account, String generation)
-      : _id = sha256.convert(utf8.encode(jsonEncode([environment.name, account, generation]))).toString() {
+      : _environment = environment, _account = account, _generation = generation,
+        _id = sha256.convert(utf8.encode(jsonEncode([environment.name, account, generation]))).toString() {
     if (account.trim().isEmpty || generation.trim().isEmpty) {
       throw ArgumentError('Missing account or generation');
     }
   }
 
   final String _id;
+  final BankingSecurityEnvironment _environment;
+  final String _account;
+  final String _generation;
 
-  /// Create once per installation. Persist the returned identifier.
+  /// Stage an enrollment before submission. Use a new generation for each
+  /// attempt. After submission reconcile uncertain outcomes with the server.
+  Future<Map<String, String>> prepareEnrollment({
+    required String operationId,
+    required String challenge,
+    required DateTime expiry,
+    required String intendedAction,
+  }) async {
+    void check() {
+      if (!expiry.isAfter(DateTime.now())) throw StateError('Expired enrollment');
+    }
+    if (operationId.trim().isEmpty || challenge.trim().isEmpty ||
+        !intendedAction.startsWith('POST /')) {
+      throw ArgumentError('Incomplete enrollment challenge');
+    }
+    check();
+    final publicKey = await createApprovalKey();
+    try {
+      if (publicKey.length != 65 || publicKey.first != 4) {
+        throw StateError('Invalid approval public key');
+      }
+      final key = await createAttestKey();
+      final point = base64Encode(publicKey);
+      final payload = CanonicalProofEncoder.encodeFields([
+        ('operation_type', 'apple_enrollment_v1'),
+        ('environment', _environment.name),
+        ('operation_id', operationId),
+        ('account_binding_id', _account),
+        ('key_reference', _generation),
+        ('challenge', challenge),
+        ('expires_at_epoch_ms', expiry.millisecondsSinceEpoch.toString()),
+        ('intended_action', intendedAction),
+        ('attest_key', key),
+        ('approval_x963', point),
+      ]);
+      check();
+      final signature = await _bytes('approve', _id, payload);
+      check();
+      final evidence = await attest(key, payload);
+      check();
+      if (signature.isEmpty || evidence.isEmpty) throw StateError('Missing evidence');
+      return {
+        'operationId': operationId, 'attestKeyId': key,
+        'approvalPublicKey': point, 'signatureBase64': base64Encode(signature),
+        'attestation': base64Encode(evidence),
+      };
+    } catch (_) {
+      await deleteRevokedApprovalKey();
+      rethrow;
+    }
+  }
+
+  /// Submit only to an exact approved endpoint. [stage] durably records
+  /// the App Attest identifier before any request can reach the bank.
+  Future<String> enroll({
+    required String operationId,
+    required String challenge,
+    required DateTime expiry,
+    required Uri endpoint,
+    required String bearerToken,
+    required PinningPolicy policy,
+    required Future<void> Function(String key) stage,
+  }) async {
+    if (endpoint.scheme != 'https' || endpoint.hasQuery || endpoint.hasFragment ||
+        endpoint.userInfo.isNotEmpty || bearerToken.trim().isEmpty) {
+      throw ArgumentError('Invalid enrollment endpoint or session');
+    }
+    final transport = ApplePinnedAdapter(policy);
+    BankingSecurityValidator.validateRequestOrigin(
+      uri: endpoint, policy: policy, headers: const {},
+    );
+    final proof = await prepareEnrollment(operationId: operationId,
+        challenge: challenge, expiry: expiry, intendedAction: 'POST ${endpoint.path}');
+    final id = proof['attestKeyId']!;
+    await stage(id);
+    if (!expiry.isAfter(DateTime.now())) throw StateError('Enrollment expired before submission');
+    final client = Dio()..httpClientAdapter = transport;
+    try {
+      final response = await client.postUri<Map<String, dynamic>>(endpoint,
+          data: proof, options: Options(followRedirects: false,
+              headers: {'Authorization': 'Bearer $bearerToken'}));
+      final data = response.data;
+      if (response.statusCode != 200 || data == null || data['active'] != true ||
+          data['operationId'] != operationId || data['keyReference'] != _generation ||
+          data['attestKeyId'] != id) {
+        throw StateError('Bank did not confirm enrollment');
+      }
+      return id;
+    } on DioException {
+      throw StateError('Enrollment unconfirmed. Reconcile with bank before retrying.');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Sign the reviewed payment and request an assertion for identical bytes.
+  Future<Map<String, String>> transaction(String attestKeyId, TransactionProofRequest request) async {
+    if (request.accountBindingId != _account || request.keyReference != _generation) {
+      throw ArgumentError('Wrong transaction binding');
+    }
+    BankingSecurityValidator.validateTransactionProofRequest(request, nowUtc: DateTime.now().toUtc());
+    final bytes = CanonicalProofEncoder.encodeTransaction(
+      environment: _environment, operationId: request.operationId,
+      accountBindingId: _account, keyReference: _generation,
+      challenge: request.challenge, expiresAtEpochMs: request.expiresAtUtc.millisecondsSinceEpoch,
+      intendedAction: request.intendedAction, transaction: request.transaction,
+    );
+    final proof = await approve(attestKeyId, bytes, request.expiresAtUtc);
+    return {
+      'operationId': request.operationId, 'keyReference': _generation,
+      'signatureBase64': base64Encode(proof.signature),
+      'assertion': base64Encode(proof.assertion),
+    };
+  }
+
+  /// Create only during enrollment. Persist the identifier for later assertions.
   Future<String> createAttestKey() async =>
       (await _native.invokeMethod<String>('attestKey'))!;
 

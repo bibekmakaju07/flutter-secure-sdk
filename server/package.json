@@ -1,0 +1,14 @@
+{
+  "name": "banking-security-verifier",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "node-app-attest": "2.2.0"
+  },
+  "devDependencies": {
+    "cbor2": "2.4.2"
+  }
+}
