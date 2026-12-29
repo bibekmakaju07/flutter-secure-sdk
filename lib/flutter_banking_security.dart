@@ -41,3 +41,5 @@ export 'src/models/proof_models.dart'
         TransactionProof,
         TransactionProofRequest;
 export 'src/protocol/canonical_proof_encoder.dart' show CanonicalProofEncoder;
+
+export 'src/enrolled_keys.dart';

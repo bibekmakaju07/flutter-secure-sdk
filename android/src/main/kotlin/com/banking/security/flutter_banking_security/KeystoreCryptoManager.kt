@@ -145,6 +145,7 @@ class AndroidKeystoreCryptoGateway(
     }
 
     private val keyMutex = Mutex()
+    private val approvalMutex = Mutex()
 
     override suspend fun generateKey(
         alias: String,
@@ -303,7 +304,17 @@ class AndroidKeystoreCryptoGateway(
                 )
             }
 
-            val unlockedSignature = authenticateCryptoObject(signature, biometricPrompt)
+            if (!approvalMutex.tryLock()) {
+                throw BankingSecurityNativeException(
+                    code = BankingSecurityNativeException.BIOMETRIC_UNAVAILABLE,
+                    message = "Another biometric approval is in progress.",
+                )
+            }
+            val unlockedSignature = try {
+                authenticateCryptoObject(signature, biometricPrompt)
+            } finally {
+                approvalMutex.unlock()
+            }
             val signedBytes = withContext(Dispatchers.IO) {
                 try {
                     unlockedSignature.update(canonicalPayload)
@@ -579,8 +590,12 @@ class AndroidKeystoreCryptoGateway(
             val factory = KeyFactory.getInstance(privateKey.algorithm, ANDROID_KEYSTORE)
             val keyInfo = factory.getKeySpec(privateKey, KeyInfo::class.java)
             keyInfo.isUserAuthenticationRequired
-        } catch (_: Exception) {
-            false
+        } catch (e: Exception) {
+            throw BankingSecurityNativeException(
+                code = BankingSecurityNativeException.INTERNAL_ERROR,
+                message = "Cannot determine key authentication policy.",
+                cause = e,
+            )
         }
     }
 
