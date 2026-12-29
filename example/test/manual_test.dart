@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter/services.dart';
 import 'package:flutter_banking_security_example/manual.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ void main() {
       return values[id];
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(const ManualApp());
     await tester.tap(find.text('Test secure storage'));
     await tester.pumpAndSettle();
@@ -27,5 +29,12 @@ void main() {
     await tester.tap(find.text('Simulate successful login'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Unlocked demo'), findsOneWidget);
+    for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden,
+        AppLifecycleState.paused, AppLifecycleState.hidden,
+        AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Simulate successful login'), findsOneWidget);
   });
 }
