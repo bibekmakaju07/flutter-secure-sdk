@@ -1,11 +1,13 @@
 # `flutter_banking_security`
 
-Reusable Android banking security plugin (`minSdk = 27`, Android 8.1+, native Kotlin, Dart null safety, Pigeon bridge, Dio) providing:
+Android and iOS banking security. See the [cross-platform setup and rollout guide](docs/INTEGRATION.md) for AppleSecurity, ApplePinnedAdapter, EnrolledKeys, DeviceControls, BankingLock and the Node server adapters.
+
+The original Android banking security plugin (`minSdk = 27`, Android 8.1+, native Kotlin, Dart null safety, Pigeon bridge, Dio) providing:
 
 - **Server-verified device and action proofs**: shifts trust from local root/emulator booleans to server-verified cryptographic evidence binding Google Play Integrity Standard tokens and hardware-backed Android Keystore EC P-256 keys (`FBS_PROOF_V1`).
 - **Native TLS SPKI pinning enforcement**: installs a dedicated Dio `HttpClientAdapter` backed directly by a native Android `OkHttpClient` with `CertificatePinner` so standard TLS chain/hostname validation and SHA-256 SPKI pins run on the actual connection carrying the request before the first protected header or body byte is sent.
 
-> **Platform scope**: Android 8.1+ (API 27+) only. Calling plugin methods on iOS, web, or desktop throws a typed `BankingSecurityException` with `BankingSecurityErrorCode.unsupportedPlatform`.
+> The `BankingSecurity` facade requires Android 8.1+. On iOS 14+ use the separate Apple APIs. Both require bank-side integration before deployment.
 
 ---
 
@@ -87,7 +89,7 @@ final bankingDio = Dio(
 | `readDeviceRiskSignals()` | At startup, on resume, and before sensitive screens. | Collects proportionate tri-state (`detected`, `notDetected`, `unknown`) advisory signals without hardware IDs or `QUERY_ALL_PACKAGES`. | Advisory telemetry only. Never use to authorize access or skip server proofs. | Do not cache or reuse as trust. |
 | `createDeviceRegistrationProof()` | During initial enrollment or bank-approved re-enrollment after backend issues challenge & attestation nonce. | Generates a fresh non-exportable EC P-256 key once, exports X.509 attestation chain, signs canonical registration message, and fetches fresh Play Integrity token. | **Required**: verify attestation chain, challenge, possession signature, and Play Integrity verdict before binding key. | Strictly single-use. |
 | `createLoginProof()` | On login after backend issues a single-use login challenge for an enrolled device key. | Creates key-possession + Play Integrity proof bound to `authContextId` and challenge. | **Required**: atomically consume challenge, verify signature & Play verdict before opening session. | Strictly single-use. |
-| `createSessionRefreshProof()` | Before renewing a protected session. Coalesces concurrent calls for the same `sessionId` only. | Binds renewal attempt to active session, enrolled key, and fresh Play Integrity token. | **Required**: verify session, key binding, signature, and Play verdict before issuing new credentials. | Coalesced in-flight for same session only; never reused after completion. |
+| `createSessionRefreshProof()` | Before renewing a protected session. Coalesces concurrent calls for the same session and identical signed inputs. | Binds renewal attempt to active session, enrolled key, and fresh Play Integrity token. | **Required**: verify session, key binding, signature, and Play verdict before issuing new credentials. | Coalesced in-flight for identical inputs only; never reused after completion. |
 | `createTransactionProof()` | After customer explicitly reviews and confirms exact payee, destination, integer amount, currency, and fees. | Creates high-risk evidence (with optional `BiometricPrompt.CryptoObject`) bound to immutable transaction terms. | **Required**: recompute canonical hash from server-held terms, verify signature, Play verdict, separate customer approval, and idempotency before executing. | Strictly single-use. Fresh challenge required if any detail changes. |
 | `createDeviceResetProof()` | Before replacing a registered device while the active enrolled key still exists on-device. | Proves possession of the existing active key for revocation/replacement. If key is lost, fails with `keyNotFound` so bank recovery runs instead. | **Required**: only the bank may revoke the old key and authorize fresh registration. | Strictly single-use. |
 | `close()` | When the owning DI container or app disposes `BankingSecurity`. | Cancels active native calls, evicts OkHttp `ConnectionPool`, and releases cached Play Integrity provider. | None. Does **not** revoke the device key or bank session. | Idempotent disposal. |
