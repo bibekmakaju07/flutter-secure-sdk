@@ -1,0 +1,37 @@
+name: SDK checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter pub get
+        working-directory: example
+      - if: runner.os == 'Linux'
+        run: |
+          flutter build apk --debug --flavor staging
+          cd android
+          bash gradlew :flutter_banking_security:testDebugUnitTest
+        working-directory: example
+      - if: runner.os == 'macOS'
+        run: |
+          flutter create --platforms ios --project-name sdk_runner "$RUNNER_TEMP/sdk_runner"
+          sdk="$PWD"
+          cd "$RUNNER_TEMP/sdk_runner"
+          flutter pub add "flutter_banking_security:{path: '$sdk'}"
+          flutter build ios --simulator --debug
